@@ -1,4 +1,4 @@
-# CI/CD Reference: Mac → GitHub Actions → GHCR → Linux VPS
+# CI/CD Reference: Dev Machine (Mac)→ GitHub Actions → GHCR → Target Server (VPS)
 
 A quick, zero-fluff reference so you can understand the entire flow in 30 seconds—even years later.
 
@@ -145,3 +145,18 @@ jobs:
             curl -fsS http://localhost:8080
             docker image prune -f
 ```
+
+### 7. VPS Personal Access Token  PAT strictly at `read:packages` only.**
+
+(two different jobs):
+
+| **Where it's used**                | **Job**                                               | **Required scopes (classic PAT)** |
+| ---------------------------------- | ----------------------------------------------------- | --------------------------------- |
+| **[VPS]** (`docker login ghcr.io`) | Pull your private Docker image                        | **`read:packages` only**          |
+| **[MAC]** (`git push`)             | Push code + `.github/workflows/deploy.yml` over HTTPS | `repo` + `workflow`               |
+
+**Why not give the VPS token `repo` or `workflow`?** Principle of least privilege: the VPS only downloads compiled images, so it should never have permission to read your source code or modify your GitHub repo/workflows if the server is compromised.
+
+
+
+-LAM HAK LAM

@@ -1,0 +1,8 @@
+# macOS junk (already in your folder)
+.DS_Store
+
+# Secrets & local configs
+.env
+*.pem
+*.key
+id_ed25519*
