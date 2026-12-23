@@ -6,6 +6,8 @@ A quick, zero-fluff reference so you can understand the entire flow in 30 second
 
 ![cicd-diagram](images/cicd-diagram.png)
 
+![cicd-diagram](images/github-infra.jpg)
+
 ---
 
 ## 1. Visual Flow Diagram

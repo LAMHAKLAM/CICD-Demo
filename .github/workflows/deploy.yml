@@ -4,6 +4,8 @@ on:
   push:
     branches: [ "main" ]
     paths-ignore:
+      - '*.md'
+      - 'images/**'
       - '.gitignore'
 
 permissions:
@@ -31,7 +33,9 @@ jobs:
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
-          docker build -t "$IMAGE:$SHORT_SHA" -t "$IMAGE:latest" .
+          docker build \
+            --label org.opencontainers.image.revision="$SHORT_SHA" \
+            -t "$IMAGE:$SHORT_SHA" -t "$IMAGE:latest" .
           docker push "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:latest"
 
