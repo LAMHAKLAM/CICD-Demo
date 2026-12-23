@@ -100,6 +100,7 @@ A quick, zero-fluff reference so you can understand the entire flow in 30 second
 2. **Actions stops after `up -d`:** Unless you add `curl -fsS http://localhost:8080` or `docker compose up -d --wait`, Actions marks the deploy green even if the app crashes 1 second later.
 3. **Never edit `nginx.conf` / `default.conf` inside the container:** Changes get wiped on the next deploy. Keep it in Git and `COPY` it in `Dockerfile` (or mount it read-only via `volumes:` in `docker-compose.yml`).
 4. **Port mapping is `HOST:CONTAINER`:** `"8080:80"` forwards VPS port `8080` to container port `80`. Only use `"80:80"` if nothing else on the VPS is already bound to port `80` (`ss -tlnp | grep :80`).
+5. **The VPS :** Files like `README.md` or `deploy.yml` stay on GitHub. Only files `COPY`'d by `Dockerfile` end up inside the running container; `/opt/<app>/` on the VPS only holds customized `docker-compose.yml` and `.env`.
 
 ---
 
@@ -111,6 +112,10 @@ name: Build and Deploy
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '*.md'
+      - 'images/**'
+      - '.gitignore'
 
 permissions:
   contents: read
@@ -126,12 +131,15 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Build and push image
+      - name: Build and push (SHA + latest)
         run: |
-          IMAGE="ghcr.io/${{ github.repository }}:latest"
-          IMAGE_LOWER=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          docker build -t "$IMAGE_LOWER" .
-          docker push "$IMAGE_LOWER"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          docker build \
+            --label org.opencontainers.image.revision="$SHORT_SHA" \
+            -t "$IMAGE:$SHORT_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$SHORT_SHA"
+          docker push "$IMAGE:latest"
 
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.2.5
@@ -142,11 +150,26 @@ jobs:
           script: |
             cd /opt/cicd-demo
             docker compose pull
-            docker compose up -d
+            docker compose up -d --wait
             sleep 3
             curl -fsS http://localhost:8080
             docker image prune -f
 ```
+
+**Check running version / quick rollback (on VPS):**
+
+Bash
+
+```shell
+# Read Git SHA directly from container label
+docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' cicd-demo-web-1
+
+# Roll back web only to a previous SHA tag (replace <OLD_SHA>)
+sed -i 's|cicd-demo:latest|cicd-demo:<OLD_SHA>|' docker-compose.yml
+docker compose pull web && docker compose up -d --wait web
+```
+
+
 
 ### 7. VPS Personal Access Token  PAT strictly at `read:packages` only.**
 
