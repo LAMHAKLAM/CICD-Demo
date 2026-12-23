@@ -1,31 +1,41 @@
-name: Build and Deploy
+name: Production CI-CD
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '.gitignore'
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  build-and-deploy:
+  validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+      - name: Check HTML exists
+        run: test -f index.html
+
+  build-and-deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
 
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Build and push image
+      - name: Build and push (SHA + latest)
         run: |
-          IMAGE="ghcr.io/${{ github.repository }}:latest"
-          IMAGE_LOWER=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          docker build -t "$IMAGE_LOWER" .
-          docker push "$IMAGE_LOWER"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          docker build -t "$IMAGE:$SHORT_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$SHORT_SHA"
+          docker push "$IMAGE:latest"
 
-      - name: Deploy to VPS
+      - name: Deploy and verify
         uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -34,5 +44,6 @@ jobs:
           script: |
             cd /opt/cicd-demo
             docker compose pull
-            docker compose up -d
+            docker compose up -d --wait
+            curl -fsS --retry 3 --retry-delay 2 http://localhost:8080 > /dev/null
             docker image prune -f
